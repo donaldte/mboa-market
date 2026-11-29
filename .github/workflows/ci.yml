@@ -28,7 +28,7 @@ jobs:
 
             - name: un .env de test 
               run: |
-                cp .env.example .env
+                cp .env.exemple .env
                 sed -i 's/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -base64 16)/' .env
                 sed -i 's/^REDIS_PASSWORD=.*/REDIS_PASSWORD=$(openssl rand -base64 16)/' .env
                 sed -i 's/^MBOA_JETON=.*/MBOA_JETON=$(openssl rand -base64 16)/' .env
