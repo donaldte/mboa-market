@@ -45,7 +45,7 @@ jobs:
             - name: attendre que le service web reponde
               uses: ./.github/actions/attendre-response
               with: 
-                addresse: "http://localhost:api/sante"
+                addresse: "http://localhost/api/sante"
                 contient: '"etat":"ok"'
                 certificat: "ignorer"
 
