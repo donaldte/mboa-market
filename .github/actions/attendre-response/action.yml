@@ -24,31 +24,20 @@ runs:
         CONTIENT: ${{ inputs.contient }}
         CERTIFICAT: ${{ inputs.certificat }}
       run: | 
-        options=(
-          --max-time 5
-          --silent
-          --show-error
-        )
+        options=(--max-time 5 --silent --show-error)
         if [ "$CERTIFICAT" = "ignorer" ]; then
           options+=(--insecure)
         fi 
 
-        # sleep 3 
-        # response=$(curl "${options[@]}" "$ADDRESSE" 2>&1 | tr '\n' ' ') || true
-        # if grep -qF -- "$CONTIENT" <<< "$response"; then
-        #   echo "reponse recue: $response"
-        #   exit 0
-        # fi
-
-        for i in (seq 1 30); do
+        for i in {1..30}; do
           echo "interroger $ADDRESSE (tentative $i/30)"
-          reponse = $(curl "${options[@]}" "$ADDRESSE" 2>&1 | tr '\n' ' ') || true 
+          reponse=$(curl "${options[@]}" "$ADDRESSE" 2>&1 | tr '\n' ' ') || true 
           if grep -qF -- "$CONTIENT" <<< "$reponse"; then
             echo "reponse recue: $reponse"
             exit 0
           fi
-  
           sleep 2
         done
+  
         echo "aucune reponse recue apres 30 tentatives"
         exit 1
