@@ -24,11 +24,7 @@ runs:
         CONTIENT: ${{ inputs.contient }}
         CERTIFICAT: ${{ inputs.certificat }}
       run: | 
-        options=(
-          --max-time 5
-          --silent
-          --show-error
-        )
+        options=(--max-time 5 --silent --show-error)
         if [ "$CERTIFICAT" = "ignorer" ]; then
           options+=(--insecure)
         fi 
