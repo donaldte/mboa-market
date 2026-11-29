@@ -75,7 +75,7 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.api.rule=Host(`${DOMAINE}`) && PathPrefix(`/api`)
-      - traefik.http.routers.api.entrypoints=websecure
+      #- traefik.http.routers.api.entrypoints=websecure
       - traefik.http.routers.api.middlewares=sans-prefixe-api,limite-api
       - traefik.http.middlewares.sans-prefixe-api.stripprefix.prefixes=/api
       - traefik.http.middlewares.limite-api.ratelimit.average=20
@@ -90,7 +90,7 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.site.rule=Host(`${DOMAINE:?il manque DOMAINE dans .env}`)
-      - traefik.http.routers.site.entrypoints=websecure
+      # - traefik.http.routers.site.entrypoints=websecure
       - traefik.http.services.site.loadbalancer.server.port=80
     restart: unless-stopped
 
@@ -99,8 +99,8 @@ services:
     image: traefik:v3.7
     command:
       - --entrypoints.web.address=:80
-      - --entrypoints.web.http.redirections.entrypoint.to=websecure
-      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      #- --entrypoints.web.http.redirections.entrypoint.to=websecure
+      #- --entrypoints.web.http.redirections.entrypoint.scheme=https
       - --entrypoints.websecure.address=:443
       - --entrypoints.websecure.http.tls.certresolver=letsencrypt
       - --global.aliasheadersstrategy=delete
