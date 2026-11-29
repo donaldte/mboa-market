@@ -130,7 +130,7 @@ services:
 
   sauvegarde:
     build: ./sauvegarde
-    image: ghrc.io/${ACTOR}/mboa-sauvegarde:${MBOA_VERSION}
+    image: ghcr.io/${ACTOR}/mboa-sauvegarde:${MBOA_VERSION}
     environment:
       PGHOST: db
       PGDATABASE: ${POSTGRES_DB}
