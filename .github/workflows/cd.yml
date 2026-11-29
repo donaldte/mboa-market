@@ -67,5 +67,5 @@ jobs:
             echo "la release $VERSION existe deja"
           else
             echo "creer la release $VERSION"
-            gh release create $VERSION --repo $GH_REPO --title "Release $VERSION" --notes-file ./RELEASE-NOTES.md
+            gh release create $VERSION --repo $GH_REPO --title "Release $VERSION" 
           fi
