@@ -57,7 +57,7 @@ services:
   
   backend:
     build: ./backend
-    image: ghcr.io/${{ github.repository_owner }}/mboa-api:${{ github.ref_name }}
+    image: "ghcr.io/${{ github.repository_owner }}/mboa-api:${{ github.ref_name }}"
     environment:
       MBOA_DB_HOST: db
       POSTGRES_DB: ${POSTGRES_DB}
@@ -85,7 +85,7 @@ services:
 
   frontend:
     build: ./frontend
-    image: ghcr.io/${{ github.repository_owner }}/mboa-frontend:${{ github.ref_name }}
+    image: "ghcr.io/${{ github.repository_owner }}/mboa-frontend:${{ github.ref_name }}"
     networks: [front]
     labels:
       - traefik.enable=true
@@ -130,7 +130,7 @@ services:
 
   sauvegarde:
     build: ./sauvegarde
-    image: ghcr.io/${{ github.repository_owner }}/mboa-sauvegarde:${{ github.ref_name }}
+    image: "ghcr.io/${{ github.repository_owner }}/mboa-sauvegarde:${{ github.ref_name }}"
     environment:
       PGHOST: db
       PGDATABASE: ${POSTGRES_DB}
