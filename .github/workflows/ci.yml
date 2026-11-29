@@ -37,10 +37,10 @@ jobs:
 
                 
             - name: verifier que compose.yaml est valide 
-              run: docker compose -f compose.yml config --quiet 
+              run: docker compose -f compose.yaml config --quiet 
 
             - name: lancer les six services 
-              run: docker compose -f compose.yml up -d --build --wait --wait-timeout 240 
+              run: docker compose -f compose.yaml up -d --build --wait --wait-timeout 240 
             
             - name: attendre que le service web reponde
               uses: ./.github/actions/attendre-response
@@ -59,9 +59,9 @@ jobs:
             - name: les journaux  
               if: failure()
               run: | 
-                docker compose -f compose.yml ps --all 
-                docker compose -f compose.yml logs --tail=50  
+                docker compose -f compose.yaml ps --all 
+                docker compose -f compose.yaml logs --tail=50  
                 
             - name: tout arreter 
               if: always()
-              run: docker compose -f compose.yml down --volumes --remove-orphans    
+              run: docker compose -f compose.yaml down --volumes --remove-orphans    
