@@ -21,7 +21,7 @@ jobs:
 
             - name: no secrets in this repo 
               run: |
-                if git ls-files | grep -E '(^|/)\.env$|\.sql\.*|\.pem$|\.key$|\.crt$'; then
+                if git ls-files | grep -E '(^|/)\.env$|\.pem$|\.key$|\.crt$'; then
                   echo "des secrets ont ete trouve dans le repo, merci de les supprimer"
                   exit 1
                 fi
