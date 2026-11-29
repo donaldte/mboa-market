@@ -38,4 +38,30 @@ jobs:
                 
             - name: verifier que compose.yaml est valide 
               run: docker compose config --quiet 
-                  
+
+            - name: lancer les six services 
+              run: docker compose up -d --build --wait --wait-timeout 240 
+            
+            - name: attendre que le service web reponde
+              uses: ./.github/actions/attendre-response
+              with: 
+                addresse: "http://localhost:api/sante"
+                contient: '"etat":"ok"'
+                certificat: "ignorer"
+
+            - name: attendre reponse du site web 
+              uses: ./.github/actions/attendre-response
+              with: 
+                addresse: "http://localhost/"
+                contient: "Mboa Market"
+                certificat: "ignorer"
+
+            - name: les journaux  
+              if: failure()
+              run: | 
+                docker compose ps --all 
+                docker compose logs --tail=50  
+                
+            - name: tout arreter 
+              if: always()
+              run: docker compose down --volumes --remove-orphans    
