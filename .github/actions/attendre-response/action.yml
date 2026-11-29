@@ -29,15 +29,15 @@ runs:
           options+=(--insecure)
         fi 
 
-        for i in (seq 1 30); do
+        for i in {1..30}; do
           echo "interroger $ADDRESSE (tentative $i/30)"
-          reponse = $(curl "${options[@]}" "$ADDRESSE" 2>&1 | tr '\n' ' ') || true 
+          reponse=$(curl "${options[@]}" "$ADDRESSE" 2>&1 | tr '\n' ' ') || true 
           if grep -qF -- "$CONTIENT" <<< "$reponse"; then
             echo "reponse recue: $reponse"
             exit 0
           fi
-  
           sleep 2
         done
+  
         echo "aucune reponse recue apres 30 tentatives"
         exit 1
