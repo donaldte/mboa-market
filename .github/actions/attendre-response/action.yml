@@ -33,13 +33,6 @@ runs:
           options+=(--insecure)
         fi 
 
-        # sleep 3 
-        # response=$(curl "${options[@]}" "$ADDRESSE" 2>&1 | tr '\n' ' ') || true
-        # if grep -qF -- "$CONTIENT" <<< "$response"; then
-        #   echo "reponse recue: $response"
-        #   exit 0
-        # fi
-
         for i in (seq 1 30); do
           echo "interroger $ADDRESSE (tentative $i/30)"
           reponse = $(curl "${options[@]}" "$ADDRESSE" 2>&1 | tr '\n' ' ') || true 
