@@ -1,0 +1,40 @@
+name: ci 
+on: 
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}     
+
+jobs: 
+    tests: 
+        name: run tests 
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions: 
+            contents: read
+        steps: 
+            - name: clone the code 
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                persist-credentials: false
+
+            - name: no secrets in this repo 
+              run: |
+                if git ls-files | grep -E '(^|/)\.env$|\.sql\.*|\.pem$|\.key$|\.crt$'; then
+                  echo "des secrets ont ete trouve dans le repo, merci de les supprimer"
+                  exit 1
+                fi
+
+            - name: un .env de test 
+              run: |
+                cp .env.example .env
+                sed -i 's/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -base64 16)/' .env
+                sed -i 's/^REDIS_PASSWORD=.*/REDIS_PASSWORD=$(openssl rand -base64 16)/' .env
+                sed -i 's/^MBOA_JETON=.*/MBOA_JETON=$(openssl rand -base64 16)/' .env
+                sed -i 's/^DOMAINE=.*/DOMAINE=localhost/' .env
+                sed -i 's/^DOSSIER_SAUVEGARDE=.*/DOSSIER_SAUVEGARDE=$RUNNER_TEMP/sauvegarde|' .env
+                
+            - name: verifier que compose.yaml est valide 
+              run: docker compose config --quiet 
+                  
