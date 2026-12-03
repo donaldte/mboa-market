@@ -15,74 +15,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  images:
-    name: build images
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      packages: write
-    env:
-      MBOA_VERSION: ${{ github.event.inputs.version }}
-      ACTOR: ${{ github.actor }}
-      REPOSITORY: ${{ github.repository }}
-    steps:
-      - name: verifier le numero de version
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [[ ! "$MBOA_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::« $MBOA_VERSION » n'est pas une version : il faut la forme v3.0.0"
-            exit 1
-          fi
-          # Une version = un commit : on ne réécrit pas les images d'une version publiée sur un autre commit
-          if commit=$(gh api "repos/$REPOSITORY/commits/$MBOA_VERSION" --jq .sha 2> /dev/null) && [ "$commit" != "$GITHUB_SHA" ]; then
-            echo "::error::La version $MBOA_VERSION existe déjà, sur un autre commit : choisis un nouveau numéro."
-            exit 1
-          fi
-
-      - name: cloner le code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: se connecter a ghcr.io
-        env:
-          JETON: ${{ github.token }}
-        run: printf '%s' "$JETON" | docker login ghcr.io -u "$ACTOR" --password-stdin
-
-      - name: construire et pousser les trois images
-        run: |
-          cp .env.exemple .env
-          # MBOA_VERSION et ACTOR viennent du env: du job ; ils passent avant le .env
-          docker compose -f compose.prod.yml build backend frontend sauvegarde
-          docker compose -f compose.prod.yml push backend frontend sauvegarde
-
-  release:
-    name: create release
-    needs: images
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - name: creer la release avec ses notes
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          VERSION: ${{ github.event.inputs.version }}
-        run: |
-          if gh release view "$VERSION" > /dev/null 2>&1; then
-            echo "la release $VERSION existe deja"
-          else
-            echo "creer la release $VERSION"
-            # --target : le tag se pose sur le commit dont on vient de construire les images
-            gh release create "$VERSION" --target "$GITHUB_SHA" --title "Release $VERSION" --generate-notes
-          fi
-
   production:
     name: Production
-    needs: release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment:
