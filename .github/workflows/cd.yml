@@ -98,7 +98,7 @@ jobs:
       env:
         SERVEUR: ${{ vars.SERVEUR }}
         VERSION: ${{ github.ref_name }}
-      run: ssh -i ~/.ssh/livreur -o IdentitiesOnly=yes -o StrictHostKeyChecking=no  "livreur@$SERVEUR" "$VERSION"
+      run: ssh -i ~/.ssh/livreur -o IdentitiesOnly=yes -o StrictHostKeyChecking=no  "livreur@$SERVEUR"  /home/livreur/mboa-market/deploiment/mboa-deployer.sh "$VERSION"
 
     - name: La nouvelle version répond, sur Internet
       uses: ./.github/actions/attendre-response
