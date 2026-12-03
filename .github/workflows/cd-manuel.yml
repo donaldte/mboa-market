@@ -1,0 +1,101 @@
+name: livraison continue manuelle
+
+on: 
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "version a livrer"
+        required: true
+        default: "v3.0.0"
+
+permissions: {}
+
+concurrency: 
+  group: livraison-continue
+  cancel-in-progress: false
+
+jobs:
+  images: 
+    name: build images 
+    runs-on: ubuntu-24.04
+    permissions: 
+      contents: read
+      packages: write
+    env:
+      MBOA_VERSION: ${{ github.event.inputs.version }}
+      ACTOR: ${{ github.actor }}
+      REPOSITORY: ${{ github.repository }}
+    steps:
+      - name: cloner le code 
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      
+      - name: se connecter a ghcr.io 
+        env:
+          JETON: ${{ github.token }}
+        run: echo $JETON | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+      - name: construire et pouser les trois image
+        run: | 
+          cp .env.exemple .env 
+          # Recuperer les variable au niveau Secrets du repo (Settings / Secrets and variables / Actions)
+          docker compose -f compose.prod.yml build backend frontend sauvegarde
+          docker compose -f compose.prod.yml push backend frontend sauvegarde  
+
+  release: 
+    name: create release
+    needs: images 
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: creer la release avec ses notes 
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ github.event.inputs.version }}
+        run: |
+          if gh release view $VERSION 2>/dev/null; then
+            echo "la release $VERSION existe deja"
+          else
+            echo "creer la release $VERSION"
+            gh release create $VERSION --repo $GH_REPO --title "Release $VERSION" 
+  production:
+    name: Production
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: production                 # ton approbation d'abord ; ses secrets ne sortent qu'ici
+      url: https://boutique.${{ vars.SERVEUR }}
+    permissions: {}                    # aucun droit sur GitHub : ce job n'a que la clé du livreur
+    steps:
+    - name: La clé du livreur, et l'empreinte de la VM
+      env:
+        CLE: ${{ secrets.CLE_DEPLOIEMENT }}
+        HOTE_CONNU: ${{ vars.HOTE_CONNU }}
+        SERVEUR: ${{ vars.SERVEUR }}
+      run: |
+        if [ -z "$CLE" ] || [ -z "$HOTE_CONNU" ] || [ -z "$SERVEUR" ]; then
+            echo "::error::Dans l'environnement production, il manque le secret CLE_DEPLOIEMENT, ou les variables SERVEUR et HOTE_CONNU."
+            exit 1
+        fi
+        install -d -m 700 ~/.ssh
+        printf '%s\n' "$CLE" | tr -d '\r' > ~/.ssh/livreur
+        chmod 600 ~/.ssh/livreur
+        # printf '%s\n' "$HOTE_CONNU" > ~/.ssh/known_hosts
+
+    - name: Livrer la version sur la VM
+      env:
+        SERVEUR: ${{ vars.SERVEUR }}
+        VERSION: ${{ github.event.inputs.version }}
+      run: ssh -i ~/.ssh/livreur -o IdentitiesOnly=yes -o StrictHostKeyChecking=no  "livreur@$SERVEUR"  /home/livreur/mboa-market/deploiment/mboa-deployer.sh "$VERSION"
+
+    - name: La nouvelle version répond, sur Internet
+      uses: ./.github/actions/attendre-response
+      with:
+        adresse: https://boutique.${{ vars.SERVEUR }}/api/
+        contient: '"etat":"ok"'
+
