@@ -1,24 +1,25 @@
 name: livraison continue manuelle
 
-on: 
+on:
   workflow_dispatch:
     inputs:
       version:
-        description: "version a livrer"
+        description: "version a livrer (une nouvelle : v3.0.0, puis v3.0.1...)"
         required: true
         default: "v3.0.0"
 
 permissions: {}
 
-concurrency: 
+concurrency:
   group: livraison-continue
   cancel-in-progress: false
 
 jobs:
-  images: 
-    name: build images 
+  images:
+    name: build images
     runs-on: ubuntu-24.04
-    permissions: 
+    timeout-minutes: 30
+    permissions:
       contents: read
       packages: write
     env:
@@ -26,42 +27,59 @@ jobs:
       ACTOR: ${{ github.actor }}
       REPOSITORY: ${{ github.repository }}
     steps:
-      - name: cloner le code 
+      - name: verifier le numero de version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! "$MBOA_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::« $MBOA_VERSION » n'est pas une version : il faut la forme v3.0.0"
+            exit 1
+          fi
+          # Une version = un commit : on ne réécrit pas les images d'une version publiée sur un autre commit
+          if commit=$(gh api "repos/$REPOSITORY/commits/$MBOA_VERSION" --jq .sha 2> /dev/null) && [ "$commit" != "$GITHUB_SHA" ]; then
+            echo "::error::La version $MBOA_VERSION existe déjà, sur un autre commit : choisis un nouveau numéro."
+            exit 1
+          fi
+
+      - name: cloner le code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      
-      - name: se connecter a ghcr.io 
+
+      - name: se connecter a ghcr.io
         env:
           JETON: ${{ github.token }}
-        run: echo $JETON | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+        run: printf '%s' "$JETON" | docker login ghcr.io -u "$ACTOR" --password-stdin
 
-      - name: construire et pouser les trois image
-        run: | 
-          cp .env.exemple .env 
-          # Recuperer les variable au niveau Secrets du repo (Settings / Secrets and variables / Actions)
+      - name: construire et pousser les trois images
+        run: |
+          cp .env.exemple .env
+          # MBOA_VERSION et ACTOR viennent du env: du job ; ils passent avant le .env
           docker compose -f compose.prod.yml build backend frontend sauvegarde
-          docker compose -f compose.prod.yml push backend frontend sauvegarde  
+          docker compose -f compose.prod.yml push backend frontend sauvegarde
 
-  release: 
+  release:
     name: create release
-    needs: images 
+    needs: images
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - name: creer la release avec ses notes 
+      - name: creer la release avec ses notes
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ github.event.inputs.version }}
         run: |
-          if gh release view $VERSION 2>/dev/null; then
+          if gh release view "$VERSION" > /dev/null 2>&1; then
             echo "la release $VERSION existe deja"
           else
             echo "creer la release $VERSION"
-            gh release create $VERSION --repo $GH_REPO --title "Release $VERSION" 
+            # --target : le tag se pose sur le commit dont on vient de construire les images
+            gh release create "$VERSION" --target "$GITHUB_SHA" --title "Release $VERSION" --generate-notes
+          fi
+
   production:
     name: Production
     needs: release
@@ -70,32 +88,42 @@ jobs:
     environment:
       name: production                 # ton approbation d'abord ; ses secrets ne sortent qu'ici
       url: https://boutique.${{ vars.SERVEUR }}
-    permissions: {}                    # aucun droit sur GitHub : ce job n'a que la clé du livreur
+    permissions:
+      contents: read                   # juste lire le dépôt : l'action attendre-response est dedans
     steps:
-    - name: La clé du livreur, et l'empreinte de la VM
-      env:
-        CLE: ${{ secrets.CLE_DEPLOIEMENT }}
-        HOTE_CONNU: ${{ vars.HOTE_CONNU }}
-        SERVEUR: ${{ vars.SERVEUR }}
-      run: |
-        if [ -z "$CLE" ] || [ -z "$HOTE_CONNU" ] || [ -z "$SERVEUR" ]; then
+      - name: cloner le code (pour l'action attendre-response)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: La clé du livreur, et l'empreinte de la VM
+        env:
+          CLE: ${{ secrets.CLE_DEPLOIEMENT }}
+          HOTE_CONNU: ${{ vars.HOTE_CONNU }}
+          SERVEUR: ${{ vars.SERVEUR }}
+        run: |
+          if [ -z "$CLE" ] || [ -z "$HOTE_CONNU" ] || [ -z "$SERVEUR" ]; then
             echo "::error::Dans l'environnement production, il manque le secret CLE_DEPLOIEMENT, ou les variables SERVEUR et HOTE_CONNU."
             exit 1
-        fi
-        install -d -m 700 ~/.ssh
-        printf '%s\n' "$CLE" | tr -d '\r' > ~/.ssh/livreur
-        chmod 600 ~/.ssh/livreur
-        # printf '%s\n' "$HOTE_CONNU" > ~/.ssh/known_hosts
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$CLE" | tr -d '\r' > ~/.ssh/livreur
+          chmod 600 ~/.ssh/livreur
+          printf '%s\n' "$HOTE_CONNU" | tr -d '\r' > ~/.ssh/known_hosts
+          if ! ssh-keygen -F "$SERVEUR" -f ~/.ssh/known_hosts > /dev/null; then
+            echo "::error::HOTE_CONNU doit être la ligne « $SERVEUR ssh-ed25519 AAAA… » : le nom du serveur, puis la clé de la VM (étape 10 du README)."
+            exit 1
+          fi
 
-    - name: Livrer la version sur la VM
-      env:
-        SERVEUR: ${{ vars.SERVEUR }}
-        VERSION: ${{ github.event.inputs.version }}
-      run: ssh -i ~/.ssh/livreur -o IdentitiesOnly=yes -o StrictHostKeyChecking=no  "livreur@$SERVEUR"  /home/livreur/mboa-market/deploiment/mboa-deployer.sh "$VERSION"
+      - name: Livrer la version sur la VM
+        env:
+          SERVEUR: ${{ vars.SERVEUR }}
+          VERSION: ${{ github.event.inputs.version }}
+        # Juste la version : sur la VM, la clé du livreur ne lance que mboa-deployer (sa bride, étape 7 du README)
+        run: ssh -i ~/.ssh/livreur -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes "livreur@$SERVEUR" "$VERSION"
 
-    - name: La nouvelle version répond, sur Internet
-      uses: ./.github/actions/attendre-response
-      with:
-        adresse: https://boutique.${{ vars.SERVEUR }}/api/
-        contient: '"etat":"ok"'
-
+      - name: La nouvelle version répond, sur Internet
+        uses: ./.github/actions/attendre-response
+        with:
+          addresse: https://boutique.${{ vars.SERVEUR }}/api/sante
+          contient: '"etat":"ok"'
