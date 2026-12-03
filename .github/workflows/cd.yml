@@ -92,7 +92,7 @@ jobs:
         install -d -m 700 ~/.ssh
         printf '%s\n' "$CLE" | tr -d '\r' > ~/.ssh/livreur
         chmod 600 ~/.ssh/livreur
-        printf '%s\n' "$HOTE_CONNU" > ~/.ssh/known_hosts
+        # printf '%s\n' "$HOTE_CONNU" > ~/.ssh/known_hosts
 
     - name: Livrer la version sur la VM
       env:
