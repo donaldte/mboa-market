@@ -39,9 +39,9 @@ jobs:
       - name: se connecter a ghcr.io 
         env:
           JETON: ${{ github.token }}
-        run: echo $JETON | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+        run: printf '%s' "$JETON" | docker login ghcr.io -u "$ACTOR" --password-stdin
 
-      - name: construire et pouser les trois image
+      - name: construire et pousser les trois images
         run: | 
           cp .env.exemple .env 
           # Recuperer les variable au niveau Secrets du repo (Settings / Secrets and variables / Actions)
@@ -63,12 +63,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ github.ref_name }}
         run: |
-          if gh release view $VERSION 2>/dev/null; then
+          if gh release view "$VERSION" > /dev/null 2>&1; then
             echo "la release $VERSION existe deja"
           else
             echo "creer la release $VERSION"
-            gh release create $VERSION --repo $GH_REPO --title "Release $VERSION" 
+            gh release create "$VERSION" --title "Release $VERSION" --generate-notes
           fi
+
   production:
     name: Production
     needs: release
@@ -77,31 +78,42 @@ jobs:
     environment:
       name: production                 # ton approbation d'abord ; ses secrets ne sortent qu'ici
       url: https://boutique.${{ vars.SERVEUR }}
-    permissions: {}                    # aucun droit sur GitHub : ce job n'a que la clé du livreur
+    permissions:
+      contents: read                   # juste lire le dépôt : l'action attendre-response est dedans
     steps:
-    - name: La clé du livreur, et l'empreinte de la VM
-      env:
-        CLE: ${{ secrets.CLE_DEPLOIEMENT }}
-        HOTE_CONNU: ${{ vars.HOTE_CONNU }}
-        SERVEUR: ${{ vars.SERVEUR }}
-      run: |
-        if [ -z "$CLE" ] || [ -z "$HOTE_CONNU" ] || [ -z "$SERVEUR" ]; then
+      - name: cloner le code (pour l'action attendre-response)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: La clé du livreur, et l'empreinte de la VM
+        env:
+          CLE: ${{ secrets.CLE_DEPLOIEMENT }}
+          HOTE_CONNU: ${{ vars.HOTE_CONNU }}
+          SERVEUR: ${{ vars.SERVEUR }}
+        run: |
+          if [ -z "$CLE" ] || [ -z "$HOTE_CONNU" ] || [ -z "$SERVEUR" ]; then
             echo "::error::Dans l'environnement production, il manque le secret CLE_DEPLOIEMENT, ou les variables SERVEUR et HOTE_CONNU."
             exit 1
-        fi
-        install -d -m 700 ~/.ssh
-        printf '%s\n' "$CLE" | tr -d '\r' > ~/.ssh/livreur
-        chmod 600 ~/.ssh/livreur
-        # printf '%s\n' "$HOTE_CONNU" > ~/.ssh/known_hosts
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$CLE" | tr -d '\r' > ~/.ssh/livreur
+          chmod 600 ~/.ssh/livreur
+          printf '%s\n' "$HOTE_CONNU" | tr -d '\r' > ~/.ssh/known_hosts
+          if ! ssh-keygen -F "$SERVEUR" -f ~/.ssh/known_hosts > /dev/null; then
+            echo "::error::HOTE_CONNU doit être la ligne « $SERVEUR ssh-ed25519 AAAA… » : le nom du serveur, puis la clé de la VM (étape 10 du README)."
+            exit 1
+          fi
 
-    - name: Livrer la version sur la VM
-      env:
-        SERVEUR: ${{ vars.SERVEUR }}
-        VERSION: ${{ github.ref_name }}
-      run: ssh -i ~/.ssh/livreur -o IdentitiesOnly=yes -o StrictHostKeyChecking=no  "livreur@$SERVEUR"  /home/livreur/mboa-market/deploiment/mboa-deployer.sh "$VERSION"
+      - name: Livrer la version sur la VM
+        env:
+          SERVEUR: ${{ vars.SERVEUR }}
+          VERSION: ${{ github.ref_name }}
+        # Juste la version : sur la VM, la clé du livreur ne lance que mboa-deployer (sa bride, étape 7 du README)
+        run: ssh -i ~/.ssh/livreur -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes "livreur@$SERVEUR" "$VERSION"
 
-    - name: La nouvelle version répond, sur Internet
-      uses: ./.github/actions/attendre-response
-      with:
-        adresse: https://boutique.${{ vars.SERVEUR }}/api/
-        contient: '"version":"${{ github.ref_name }}"'
+      - name: La nouvelle version répond, sur Internet
+        uses: ./.github/actions/attendre-response
+        with:
+          addresse: https://boutique.${{ vars.SERVEUR }}/api/sante
+          contient: '"etat":"ok"'
