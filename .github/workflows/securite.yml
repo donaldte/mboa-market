@@ -1,0 +1,70 @@
+# Les CVE de la boutique, chaque matin (cours 17).
+# Trivy cherche les vulnérabilités connues (CVE) dans l'image de l'API, construite comme en production.
+# S'il en trouve qui ont un correctif, une issue « cve » s'ouvre, ou reçoit un commentaire si elle est déjà ouverte.
+name: Sécurité
+
+on:
+  schedule:
+    - cron: "0 5 * * *"                # chaque matin à 6 h, heure de Douala : des CVE sortent chaque jour
+  workflow_dispatch:
+    inputs:
+      severite:
+        description: "Les gravités cherchées"
+        default: "HIGH,CRITICAL"
+        required: true
+
+permissions:
+  contents: read                       # lire le code
+  issues: write                        # ouvrir l'issue
+
+jobs:
+  cve:
+    name: Les CVE de l'image de l'API
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TRIVY: aquasec/trivy:0.77.0      # une version fixée, jamais latest : en mars 2026, Trivy lui-même a été piégé
+      SEVERITE: ${{ inputs.severite || 'HIGH,CRITICAL' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Construire l'image de l'API, comme en production
+        run: docker build -t mboa-api:analyse ./backend
+
+      - name: Trivy cherche les CVE
+        id: trivy
+        run: |
+          set +e
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY" image \
+            --severity "$SEVERITE" --ignore-unfixed --exit-code 3 --no-progress --format table \
+            mboa-api:analyse > rapport.txt
+          code=$?
+          cat rapport.txt
+          if [ "$code" -eq 3 ]; then
+            echo "trouve=oui" >> "$GITHUB_OUTPUT"     # des CVE : l'étape suivante ouvre l'issue
+          elif [ "$code" -ne 0 ]; then
+            exit "$code"                              # Trivy en panne : le pipeline est rouge
+          fi
+
+      - name: Ouvrir une issue, ou compléter celle qui est ouverte
+        if: steps.trivy.outputs.trouve == 'oui'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh label create cve --color B60205 --description "Une vulnérabilité connue à corriger" 2> /dev/null || true
+          {
+            echo "Trivy a trouvé des CVE ($SEVERITE, avec un correctif) dans l'image de l'API."
+            echo
+            echo '```'
+            head -c 60000 rapport.txt
+            echo '```'
+            echo
+            echo "Le pipeline : $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > issue.md
+          numero=$(gh issue list --label cve --state open --json number --jq '.[].number' | head -n 1)
+          if [ -n "$numero" ]; then
+            gh issue comment "$numero" --body-file issue.md
+          else
+            gh issue create --title "Des CVE dans l'image de l'API" --label cve --body-file issue.md
+          fi
