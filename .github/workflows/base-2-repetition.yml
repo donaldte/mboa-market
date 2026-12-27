@@ -1,0 +1,48 @@
+# Projet 7 · 2 : la répétition. Copie le bleu dans le vert, sans rien couper, et chronomètre.
+# On la lance autant de fois qu'on veut : la boutique reste sur le bleu, et la durée annonce la coupure.
+name: "Base · 2 · la répétition"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: base-de-donnees                # jamais deux opérations sur la base en même temps
+
+jobs:
+  repetition:
+    name: Répéter la migration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: La clé du migrateur, et l'empreinte de la VM
+        env:
+          CLE: ${{ secrets.CLE_MIGRATION }}
+          HOTE_CONNU: ${{ vars.HOTE_CONNU }}
+          SERVEUR: ${{ vars.SERVEUR }}
+        run: |
+          if [ -z "$CLE" ] || [ -z "$HOTE_CONNU" ] || [ -z "$SERVEUR" ]; then
+            echo "::error::Il manque le secret CLE_MIGRATION, ou les variables SERVEUR et HOTE_CONNU du dépôt."
+            exit 1
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$CLE" | tr -d '\r' > ~/.ssh/migrateur
+          chmod 600 ~/.ssh/migrateur
+          printf '%s\n' "$HOTE_CONNU" > ~/.ssh/known_hosts
+      - name: Copier le bleu dans le vert, sans coupure
+        env:
+          SERVEUR: ${{ vars.SERVEUR }}
+        run: |
+          ssh -i ~/.ssh/migrateur -o IdentitiesOnly=yes -o BatchMode=yes "livreur@$SERVEUR" migrer | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: L'état des deux bases
+        if: always()
+        env:
+          SERVEUR: ${{ vars.SERVEUR }}
+        run: |
+          {
+            echo '```'
+            ssh -i ~/.ssh/migrateur -o IdentitiesOnly=yes -o BatchMode=yes "livreur@$SERVEUR" etat
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
