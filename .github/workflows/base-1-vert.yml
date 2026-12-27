@@ -16,6 +16,8 @@ jobs:
     name: Monter le vert
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    environment:
+      name: production 
     steps:
       - name: La clé du migrateur, et l'empreinte de la VM
         env:
